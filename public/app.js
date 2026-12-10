@@ -1,6 +1,78 @@
 (() => {
+  const MAX_CART_ITEMS = 30;
+  const MIN_QTY = 1;
+  const MAX_QTY = 100;
+  const STORAGE_KEY = 'gsa_standalone_state_v1';
+
+  const DEFAULT_PRODUCTS = [
+    { id: 101, name: 'Basmati Rice', unit: '1 kg', price: 120.0, category: 'Grains & Pulses', inStock: true, isDefault: true },
+    { id: 102, name: 'Wheat Flour (Atta)', unit: '1 kg', price: 55.0, category: 'Grains & Pulses', inStock: true, isDefault: true },
+    { id: 103, name: 'Toor Dal', unit: '1 kg', price: 150.0, category: 'Grains & Pulses', inStock: true, isDefault: true },
+    { id: 104, name: 'Sunflower Oil', unit: '1 litre', price: 140.0, category: 'Oils & Essentials', inStock: true, isDefault: true },
+    { id: 105, name: 'Sugar', unit: '1 kg', price: 45.0, category: 'Oils & Essentials', inStock: true, isDefault: true },
+    { id: 106, name: 'Iodized Salt', unit: '1 kg', price: 25.0, category: 'Oils & Essentials', inStock: true, isDefault: true },
+    { id: 107, name: 'Fresh Milk', unit: '1 litre', price: 60.0, category: 'Dairy & Bakery', inStock: true, isDefault: true },
+    { id: 108, name: 'Farm Eggs', unit: '1 dozen', price: 78.0, category: 'Dairy & Bakery', inStock: true, isDefault: true },
+    { id: 109, name: 'Whole Wheat Bread', unit: '1 pack', price: 40.0, category: 'Dairy & Bakery', inStock: true, isDefault: true },
+    { id: 110, name: 'Butter', unit: '100 g', price: 58.0, category: 'Dairy & Bakery', inStock: true, isDefault: true },
+    { id: 111, name: 'Tea Powder', unit: '250 g', price: 130.0, category: 'Beverages', inStock: true, isDefault: true },
+    { id: 112, name: 'Coffee Powder', unit: '200 g', price: 180.0, category: 'Beverages', inStock: true, isDefault: true },
+    { id: 113, name: 'Onions', unit: '1 kg', price: 40.0, category: 'Fresh Produce', inStock: true, isDefault: true },
+    { id: 114, name: 'Tomatoes', unit: '1 kg', price: 35.0, category: 'Fresh Produce', inStock: true, isDefault: true },
+    { id: 115, name: 'Potatoes', unit: '1 kg', price: 30.0, category: 'Fresh Produce', inStock: true, isDefault: true },
+    { id: 116, name: 'Bath Soap', unit: '1 piece', price: 38.0, category: 'Personal Care', inStock: true, isDefault: true },
+  ];
+
+  const PRESET_BUNDLES = [
+    {
+      id: 'bundle-breakfast',
+      name: 'Morning Breakfast Combo',
+      description: 'Milk, eggs, bread, butter & coffee to start your day.',
+      isPreset: true,
+      items: [
+        { productId: 107, quantity: 2 },
+        { productId: 108, quantity: 1 },
+        { productId: 109, quantity: 1 },
+        { productId: 110, quantity: 1 },
+        { productId: 112, quantity: 1 },
+      ],
+    },
+    {
+      id: 'bundle-essentials',
+      name: 'Weekly Kitchen Essentials',
+      description: 'Rice, atta, dal, cooking oil and fresh veggies (unlocks 5% discount).',
+      isPreset: true,
+      items: [
+        { productId: 101, quantity: 2 },
+        { productId: 102, quantity: 2 },
+        { productId: 103, quantity: 1 },
+        { productId: 104, quantity: 1 },
+        { productId: 113, quantity: 2 },
+        { productId: 114, quantity: 2 },
+        { productId: 115, quantity: 2 },
+      ],
+    },
+    {
+      id: 'bundle-monthly',
+      name: 'Monthly Family Stock-Up',
+      description: 'Full pantry bundle engineered to unlock the 10% maximum discount.',
+      isPreset: true,
+      items: [
+        { productId: 101, quantity: 4 },
+        { productId: 102, quantity: 3 },
+        { productId: 103, quantity: 2 },
+        { productId: 104, quantity: 2 },
+        { productId: 105, quantity: 2 },
+        { productId: 106, quantity: 1 },
+        { productId: 111, quantity: 1 },
+        { productId: 112, quantity: 1 },
+      ],
+    },
+  ];
+
   const state = {
     app: null,
+    standaloneMode: false,
     activeTab: 'shop',
     searchQuery: '',
     category: 'All',
@@ -12,6 +84,410 @@
   };
 
   const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
+
+  function clone(val) {
+    return JSON.parse(JSON.stringify(val));
+  }
+
+  function round2(value) {
+    return Math.round((Number(value) + Number.EPSILON) * 100) / 100;
+  }
+
+  function formatReceiptNumber(billNumber) {
+    return `GSA-${String(billNumber).padStart(4, '0')}`;
+  }
+
+  function calculateDiscountPercent(subtotal) {
+    if (subtotal >= 1000) return 10;
+    if (subtotal >= 500) return 5;
+    return 0;
+  }
+
+  function calculateBillLocal(cart, products) {
+    const totalItems = cart.reduce((sum, item) => sum + item.quantity, 0);
+    const subtotal = round2(
+      cart.reduce((sum, item) => sum + round2(item.price * item.quantity), 0)
+    );
+    const discountPercent = calculateDiscountPercent(subtotal);
+    const discountAmount = round2((subtotal * discountPercent) / 100);
+    const finalTotal = round2(subtotal - discountAmount);
+
+    let nextTierTarget = null;
+    let nextTierPercent = null;
+    let amountToNextTier = 0;
+    let tip = '';
+
+    if (subtotal > 0 && discountPercent === 0) {
+      nextTierTarget = 500;
+      nextTierPercent = 5;
+      amountToNextTier = round2(500 - subtotal);
+      tip = `Shop for Rs. ${amountToNextTier.toFixed(2)} more to unlock a 5% discount!`;
+    } else if (discountPercent === 5) {
+      nextTierTarget = 1000;
+      nextTierPercent = 10;
+      amountToNextTier = round2(1000 - subtotal);
+      tip = `Shop for Rs. ${amountToNextTier.toFixed(2)} more to unlock a 10% discount!`;
+    } else if (discountPercent === 10) {
+      tip = 'Maximum 10% discount unlocked!';
+    }
+
+    const cartIds = new Set(cart.map((c) => c.productId));
+    let smartSuggestions = [];
+    if (amountToNextTier > 0 && products.length > 0) {
+      smartSuggestions = products
+        .filter((p) => p.inStock !== false && !cartIds.has(p.id))
+        .sort((a, b) => Math.abs(a.price - amountToNextTier) - Math.abs(b.price - amountToNextTier))
+        .slice(0, 3);
+    }
+
+    return {
+      totalItems,
+      subtotal,
+      discountPercent,
+      discountAmount,
+      finalTotal,
+      nextTierTarget,
+      nextTierPercent,
+      amountToNextTier,
+      tip,
+      smartSuggestions,
+    };
+  }
+
+  function formatTextReceiptLocal(order) {
+    const lines = [];
+    const line68 = '='.repeat(68);
+    const dash68 = '-'.repeat(68);
+
+    lines.push(line68);
+    lines.push('                     GROCERY SHOPPING ASSISTANT                     ');
+    lines.push('                        OFFICIAL CASH RECEIPT                       ');
+    lines.push(line68);
+    lines.push(`Receipt No. : ${order.receiptNo}`);
+    lines.push(`Customer    : ${order.customerName || 'Walk-in Customer'}`);
+    lines.push(`Payment     : ${order.paymentMethod || 'Cash'}`);
+    lines.push(`Date        : ${new Date(order.createdAt).toLocaleString('en-IN')}`);
+    lines.push(dash68);
+    lines.push(
+      `${'No.'.padEnd(4)} ${'Item Name'.padEnd(22)} ${'Unit'.padEnd(9)} ${'Rate(Rs.)'.padStart(9)} ${'Qty'.padStart(5)} ${'Amount(Rs.)'.padStart(12)}`
+    );
+    lines.push(dash68);
+
+    order.items.forEach((item, index) => {
+      const no = String(index + 1).padEnd(4);
+      const name = String(item.name).slice(0, 22).padEnd(22);
+      const unit = String(item.unit).slice(0, 9).padEnd(9);
+      const rate = item.price.toFixed(2).padStart(9);
+      const qty = String(item.quantity).padStart(5);
+      const amount = item.itemTotal.toFixed(2).padStart(12);
+      lines.push(`${no} ${name} ${unit} ${rate} ${qty} ${amount}`);
+    });
+
+    lines.push(dash68);
+    lines.push(`${'Total Items Purchased:'.padEnd(48)} ${String(order.bill.totalItems).padStart(5)}`);
+    lines.push(`${'Subtotal:'.padEnd(48)} Rs. ${order.bill.subtotal.toFixed(2).padStart(10)}`);
+    lines.push(
+      `${'Discount:'.padEnd(38)} (${String(order.bill.discountPercent).padStart(2)}%)   - Rs. ${order.bill.discountAmount.toFixed(2).padStart(10)}`
+    );
+    lines.push(line68);
+    lines.push(`${'FINAL PAYABLE AMOUNT:'.padEnd(48)} Rs. ${order.bill.finalTotal.toFixed(2).padStart(10)}`);
+    lines.push(line68);
+    lines.push('            Thank you for shopping with us! Visit again!            ');
+    lines.push(line68);
+
+    return lines.join('\n');
+  }
+
+  /* Standalone Browser Store (used automatically when opened via file:// or static hosting) */
+  const localStore = {
+    _readRaw() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.products) && parsed.products.length > 0) {
+            return {
+              products: parsed.products,
+              cart: Array.isArray(parsed.cart) ? parsed.cart : [],
+              orders: Array.isArray(parsed.orders) ? parsed.orders : [],
+              savedLists: Array.isArray(parsed.savedLists) ? parsed.savedLists : [],
+              nextBillNumber:
+                Number.isInteger(parsed.nextBillNumber) && parsed.nextBillNumber > 0
+                  ? parsed.nextBillNumber
+                  : 1,
+            };
+          }
+        }
+      } catch {
+        // Ignore storage read errors
+      }
+      const initial = {
+        products: clone(DEFAULT_PRODUCTS),
+        cart: [],
+        orders: [],
+        savedLists: [],
+        nextBillNumber: 1,
+      };
+      this._writeRaw(initial);
+      return initial;
+    },
+
+    _writeRaw(data) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      } catch {
+        // Ignore storage quota errors
+      }
+    },
+
+    _buildFullState(raw) {
+      const bill = calculateBillLocal(raw.cart, raw.products);
+      const totalOrders = raw.orders.length;
+      const totalRevenue = round2(raw.orders.reduce((s, o) => s + o.bill.finalTotal, 0));
+      const totalDiscountSaved = round2(raw.orders.reduce((s, o) => s + o.bill.discountAmount, 0));
+      const totalItemsSold = raw.orders.reduce((s, o) => s + o.bill.totalItems, 0);
+
+      const counts = new Map();
+      for (const order of raw.orders) {
+        for (const item of order.items) {
+          counts.set(item.name, (counts.get(item.name) || 0) + item.quantity);
+        }
+      }
+      let topProduct = null;
+      for (const [name, quantity] of counts.entries()) {
+        if (!topProduct || quantity > topProduct.quantity) {
+          topProduct = { name, quantity };
+        }
+      }
+
+      return {
+        products: clone(raw.products),
+        cart: clone(raw.cart),
+        bill,
+        orders: clone(raw.orders),
+        savedLists: [...clone(PRESET_BUNDLES), ...clone(raw.savedLists)],
+        summary: { totalOrders, totalRevenue, totalDiscountSaved, totalItemsSold, topProduct },
+        nextReceiptNo: formatReceiptNumber(raw.nextBillNumber),
+        limits: { maxCartItems: MAX_CART_ITEMS, minQuantity: MIN_QTY, maxQuantity: MAX_QTY },
+      };
+    },
+
+    _validateQty(qty) {
+      const num = Number(qty);
+      if (!Number.isInteger(num) || num < MIN_QTY || num > MAX_QTY) {
+        throw new Error(`Invalid quantity! Please enter a whole number between ${MIN_QTY} and ${MAX_QTY}.`);
+      }
+      return num;
+    },
+
+    handle(url, options = {}) {
+      const method = (options.method || 'GET').toUpperCase();
+      const body = options.body ? JSON.parse(options.body) : {};
+      const raw = this._readRaw();
+
+      if (url === '/api/state' && method === 'GET') {
+        return this._buildFullState(raw);
+      }
+
+      if (url === '/api/products' && method === 'POST') {
+        const name = String(body.name || '').trim();
+        const unit = String(body.unit || '').trim();
+        const category = String(body.category || 'General').trim() || 'General';
+        const price = Number(body.price);
+        if (!name || name.length > 40) throw new Error('Product name is required (max 40 characters).');
+        if (!unit || unit.length > 20) throw new Error('Product unit is required (max 20 characters).');
+        if (!Number.isFinite(price) || price <= 0 || price > 100000) {
+          throw new Error('Price must be a valid amount greater than 0.');
+        }
+        const maxId = raw.products.reduce((m, p) => Math.max(m, p.id), 100);
+        const id = body.id !== undefined && body.id !== '' ? Number(body.id) : maxId + 1;
+        if (!Number.isInteger(id) || id <= 0) throw new Error('Product ID must be a positive whole number.');
+        if (raw.products.some((p) => p.id === id)) throw new Error(`Product ID ${id} already exists.`);
+        const product = { id, name, unit, price: round2(price), category, inStock: body.inStock !== false, isDefault: false };
+        raw.products.push(product);
+        this._writeRaw(raw);
+        return { product, state: this._buildFullState(raw) };
+      }
+
+      if (url === '/api/products/reset' && method === 'POST') {
+        raw.products = clone(DEFAULT_PRODUCTS);
+        const map = new Map(raw.products.map((p) => [p.id, p]));
+        raw.cart = raw.cart
+          .filter((c) => map.has(c.productId))
+          .map((c) => {
+            const p = map.get(c.productId);
+            return { productId: p.id, name: p.name, unit: p.unit, price: p.price, quantity: c.quantity, itemTotal: round2(p.price * c.quantity) };
+          });
+        this._writeRaw(raw);
+        return { state: this._buildFullState(raw) };
+      }
+
+      const prodMatch = url.match(/^\/api\/products\/(\d+)$/);
+      if (prodMatch) {
+        const id = Number(prodMatch[1]);
+        const idx = raw.products.findIndex((p) => p.id === id);
+        if (idx === -1) throw new Error(`Product ID ${id} not found.`);
+        if (method === 'PUT' || method === 'PATCH') {
+          const cur = raw.products[idx];
+          const updated = {
+            ...cur,
+            name: body.name !== undefined ? String(body.name).trim() : cur.name,
+            unit: body.unit !== undefined ? String(body.unit).trim() : cur.unit,
+            category: body.category !== undefined ? String(body.category).trim() || 'General' : cur.category,
+            price: body.price !== undefined ? round2(Number(body.price)) : cur.price,
+            inStock: body.inStock !== undefined ? Boolean(body.inStock) : cur.inStock,
+          };
+          raw.products[idx] = updated;
+          const cIdx = raw.cart.findIndex((c) => c.productId === id);
+          if (cIdx !== -1) {
+            raw.cart[cIdx] = { ...raw.cart[cIdx], name: updated.name, unit: updated.unit, price: updated.price, itemTotal: round2(updated.price * raw.cart[cIdx].quantity) };
+          }
+          this._writeRaw(raw);
+          return { product: updated, state: this._buildFullState(raw) };
+        }
+        if (method === 'DELETE') {
+          const [removed] = raw.products.splice(idx, 1);
+          raw.cart = raw.cart.filter((c) => c.productId !== id);
+          this._writeRaw(raw);
+          return { removed, state: this._buildFullState(raw) };
+        }
+      }
+
+      if (url === '/api/cart/items' && method === 'POST') {
+        const productId = Number(body.productId);
+        const quantity = this._validateQty(body.quantity ?? 1);
+        const product = raw.products.find((p) => p.id === productId);
+        if (!product) throw new Error(`Invalid Product ID! No product found with ID ${productId}.`);
+        if (product.inStock === false) throw new Error(`'${product.name}' is currently out of stock.`);
+        const existing = raw.cart.find((c) => c.productId === productId);
+        if (existing) {
+          const nextQty = existing.quantity + quantity;
+          if (nextQty > MAX_QTY) throw new Error(`Maximum quantity per product is ${MAX_QTY}.`);
+          existing.quantity = nextQty;
+          existing.itemTotal = round2(existing.price * nextQty);
+        } else {
+          if (raw.cart.length >= MAX_CART_ITEMS) throw new Error(`Shopping cart is full! Maximum ${MAX_CART_ITEMS} different items allowed.`);
+          raw.cart.push({ productId: product.id, name: product.name, unit: product.unit, price: product.price, quantity, itemTotal: round2(product.price * quantity) });
+        }
+        this._writeRaw(raw);
+        return { state: this._buildFullState(raw) };
+      }
+
+      const cartMatch = url.match(/^\/api\/cart\/items\/(\d+)$/);
+      if (cartMatch) {
+        const productId = Number(cartMatch[1]);
+        const idx = raw.cart.findIndex((c) => c.productId === productId);
+        if (idx === -1) throw new Error(`Product ID ${productId} is not in your shopping cart.`);
+        if (method === 'PATCH' || method === 'PUT') {
+          const qty = this._validateQty(body.quantity);
+          raw.cart[idx].quantity = qty;
+          raw.cart[idx].itemTotal = round2(raw.cart[idx].price * qty);
+          this._writeRaw(raw);
+          return { state: this._buildFullState(raw) };
+        }
+        if (method === 'DELETE') {
+          raw.cart.splice(idx, 1);
+          this._writeRaw(raw);
+          return { state: this._buildFullState(raw) };
+        }
+      }
+
+      if (url === '/api/cart' && method === 'DELETE') {
+        raw.cart = [];
+        this._writeRaw(raw);
+        return { state: this._buildFullState(raw) };
+      }
+
+      if (url === '/api/cart/bundle' && method === 'POST') {
+        const allLists = [...PRESET_BUNDLES, ...raw.savedLists];
+        const list = allLists.find((l) => l.id === body.listId);
+        const items = list ? list.items : body.items;
+        if (!Array.isArray(items) || items.length === 0) throw new Error('Bundle has no items to add.');
+        if (body.replaceCart) raw.cart = [];
+        let addedCount = 0;
+        for (const entry of items) {
+          const product = raw.products.find((p) => p.id === Number(entry.productId));
+          if (!product || product.inStock === false) continue;
+          const qty = this._validateQty(entry.quantity || 1);
+          const existing = raw.cart.find((c) => c.productId === product.id);
+          if (existing) {
+            existing.quantity = Math.min(MAX_QTY, existing.quantity + qty);
+            existing.itemTotal = round2(existing.price * existing.quantity);
+          } else if (raw.cart.length < MAX_CART_ITEMS) {
+            raw.cart.push({ productId: product.id, name: product.name, unit: product.unit, price: product.price, quantity: qty, itemTotal: round2(product.price * qty) });
+          }
+          addedCount++;
+        }
+        this._writeRaw(raw);
+        return { state: this._buildFullState(raw), addedCount };
+      }
+
+      if (url === '/api/lists' && method === 'POST') {
+        if (raw.cart.length === 0) throw new Error('Your shopping cart is empty.');
+        const cleanName = String(body.name || '').trim();
+        if (!cleanName) throw new Error('List name is required.');
+        raw.savedLists.unshift({
+          id: `list-${Date.now()}`,
+          name: cleanName,
+          description: String(body.description || '').trim() || `${raw.cart.length} saved grocery items`,
+          isPreset: false,
+          createdAt: new Date().toISOString(),
+          items: raw.cart.map((c) => ({ productId: c.productId, quantity: c.quantity })),
+        });
+        this._writeRaw(raw);
+        return { state: this._buildFullState(raw) };
+      }
+
+      const listMatch = url.match(/^\/api\/lists\/([^/]+)$/);
+      if (listMatch && method === 'DELETE') {
+        const listId = decodeURIComponent(listMatch[1]);
+        raw.savedLists = raw.savedLists.filter((l) => l.id !== listId);
+        this._writeRaw(raw);
+        return { state: this._buildFullState(raw) };
+      }
+
+      if (url === '/api/checkout' && method === 'POST') {
+        if (raw.cart.length === 0) throw new Error('Your shopping cart is empty. Cannot generate a receipt.');
+        const bill = calculateBillLocal(raw.cart, raw.products);
+        const billNumber = raw.nextBillNumber;
+        const receiptNo = formatReceiptNumber(billNumber);
+        const order = {
+          receiptNo,
+          billNumber,
+          customerName: String(body.customerName || '').trim().slice(0, 50) || 'Walk-in Customer',
+          paymentMethod: ['Cash', 'UPI', 'Card'].includes(body.paymentMethod) ? body.paymentMethod : 'Cash',
+          createdAt: new Date().toISOString(),
+          items: clone(raw.cart),
+          bill: {
+            totalItems: bill.totalItems,
+            subtotal: bill.subtotal,
+            discountPercent: bill.discountPercent,
+            discountAmount: bill.discountAmount,
+            finalTotal: bill.finalTotal,
+          },
+        };
+        order.textReceipt = formatTextReceiptLocal(order);
+        raw.orders.unshift(order);
+        raw.nextBillNumber += 1;
+        raw.cart = [];
+        this._writeRaw(raw);
+        return { order, state: this._buildFullState(raw) };
+      }
+
+      const reorderMatch = url.match(/^\/api\/orders\/([^/]+)\/reorder$/);
+      if (reorderMatch && method === 'POST') {
+        const receiptNo = decodeURIComponent(reorderMatch[1]);
+        const order = raw.orders.find((o) => o.receiptNo === receiptNo);
+        if (!order) throw new Error(`Receipt ${receiptNo} not found.`);
+        return this.handle('/api/cart/bundle', {
+          method: 'POST',
+          body: JSON.stringify({ items: order.items.map((i) => ({ productId: i.productId, quantity: i.quantity })) }),
+        });
+      }
+
+      throw new Error(`Unsupported local operation: ${method} ${url}`);
+    },
+  };
 
   function escapeHtml(value) {
     return String(value ?? '')
@@ -38,11 +514,22 @@
   }
 
   async function api(url, options = {}) {
+    if (state.standaloneMode || window.location.protocol === 'file:') {
+      state.standaloneMode = true;
+      return localStore.handle(url, options);
+    }
+
     const response = await fetch(url, {
       headers: { 'Content-Type': 'application/json', ...(options.headers || {}) },
       ...options,
     });
-    const data = await response.json().catch(() => ({}));
+    const text = await response.text();
+    let data = {};
+    try {
+      data = text ? JSON.parse(text) : {};
+    } catch {
+      throw new Error('Server did not return JSON.');
+    }
     if (!response.ok) {
       throw new Error(data.error || `Request failed (${response.status})`);
     }
@@ -155,6 +642,17 @@
     document.getElementById('catalog-showing-text').textContent =
       `Showing ${filtered.length} of ${state.app.products.length} products`;
 
+    if (state.app.products.length === 0) {
+      grid.innerHTML = `
+        <div class="panel" style="padding: 28px; text-align: center; grid-column: 1 / -1;">
+          <p style="font-weight: 700; margin-bottom: 6px;">Catalog has no items</p>
+          <p class="panel-sub" style="margin-bottom: 14px;">Restore the 16 default grocery items anytime with one click.</p>
+          <button type="button" class="btn btn-primary" id="load-default-items-btn">Load Default 16 Items</button>
+        </div>
+      `;
+      return;
+    }
+
     if (filtered.length === 0) {
       grid.innerHTML = `
         <div class="panel" style="padding: 28px; text-align: center; grid-column: 1 / -1;">
@@ -237,7 +735,6 @@
     if (!state.app) return;
     const { cart, bill } = state.app;
 
-    // Discount meter
     const tierBadge = document.getElementById('discount-tier-badge');
     const tipText = document.getElementById('discount-tip-text');
     const meterFill = document.getElementById('meter-fill');
@@ -279,7 +776,6 @@
       suggestionsEl.innerHTML = '';
     }
 
-    // Cart items
     const listEl = document.getElementById('cart-items-list');
     if (cart.length === 0) {
       listEl.innerHTML = `
@@ -328,7 +824,6 @@
         .join('');
     }
 
-    // Bill Summary
     document.getElementById('bill-total-items').textContent = String(bill.totalItems);
     document.getElementById('bill-subtotal').textContent = formatRs(bill.subtotal);
     document.getElementById('bill-discount-pct').textContent = `${bill.discountPercent}%`;
@@ -447,9 +942,9 @@
             <button type="button" class="btn btn-secondary btn-sm" data-action="view-receipt" data-receipt="${escapeHtml(order.receiptNo)}">
               View Receipt
             </button>
-            <a class="btn btn-ghost btn-sm" href="/api/orders/${encodeURIComponent(order.receiptNo)}/text" download>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="download-txt" data-receipt="${escapeHtml(order.receiptNo)}">
               .txt
-            </a>
+            </button>
             <button type="button" class="btn btn-primary btn-sm" data-action="reorder" data-receipt="${escapeHtml(order.receiptNo)}">
               Reorder
             </button>
@@ -512,6 +1007,24 @@
     });
   }
 
+  function downloadTextReceipt(order) {
+    if (!order) return;
+    if (!state.standaloneMode && window.location.protocol !== 'file:') {
+      window.location.href = `/api/orders/${encodeURIComponent(order.receiptNo)}/text`;
+      return;
+    }
+    const text = order.textReceipt || formatTextReceiptLocal(order);
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${order.receiptNo}.txt`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
   function openReceiptModal(order, subtitle = 'Official Cash Receipt generated successfully.') {
     state.currentReceipt = order;
     state.receiptView = 'formatted';
@@ -560,10 +1073,16 @@
       </div>
     `;
 
-    document.getElementById('receipt-console-view').textContent = order.textReceipt || '';
+    const textReceipt = order.textReceipt || formatTextReceiptLocal(order);
+    document.getElementById('receipt-console-view').textContent = textReceipt;
+
     const dlLink = document.getElementById('download-receipt-link');
-    dlLink.href = `/api/orders/${encodeURIComponent(order.receiptNo)}/text`;
     dlLink.setAttribute('download', `${order.receiptNo}.txt`);
+    if (state.standaloneMode || window.location.protocol === 'file:') {
+      dlLink.href = `data:text/plain;charset=utf-8,${encodeURIComponent(textReceipt)}`;
+    } else {
+      dlLink.href = `/api/orders/${encodeURIComponent(order.receiptNo)}/text`;
+    }
 
     updateReceiptViewToggle();
     document.getElementById('receipt-modal').classList.remove('hidden');
@@ -644,15 +1163,24 @@
     }
   }
 
+  async function resetDefaultCatalog() {
+    try {
+      const data = await api('/api/products/reset', { method: 'POST' });
+      setAppState(data.state);
+      resetProductForm();
+      showToast('Loaded the 16 default grocery items.', 'success');
+    } catch (err) {
+      showToast(err.message, 'error');
+    }
+  }
+
   function bindEvents() {
-    // Tab navigation
     document.querySelector('.nav-tabs').addEventListener('click', (e) => {
       const tabBtn = e.target.closest('.nav-tab');
       if (!tabBtn) return;
       switchTab(tabBtn.dataset.tab);
     });
 
-    // Search & sort
     document.getElementById('search-input').addEventListener('input', (e) => {
       state.searchQuery = e.target.value;
       renderProductGrid();
@@ -663,7 +1191,6 @@
       renderProductGrid();
     });
 
-    // Category & A-Z filters
     document.getElementById('category-pills').addEventListener('click', (e) => {
       const pill = e.target.closest('[data-category]');
       if (!pill) return;
@@ -680,8 +1207,12 @@
       renderProductGrid();
     });
 
-    // Product grid actions
     document.getElementById('product-grid').addEventListener('click', async (e) => {
+      if (e.target.closest('#load-default-items-btn')) {
+        await resetDefaultCatalog();
+        return;
+      }
+
       if (e.target.closest('#clear-filters-btn')) {
         state.searchQuery = '';
         state.category = 'All';
@@ -710,7 +1241,6 @@
       }
     });
 
-    // Smart suggestions & cart item actions
     document.getElementById('smart-suggestions').addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-action="quick-add-suggestion"]');
       if (!btn) return;
@@ -749,7 +1279,6 @@
       }
     });
 
-    // Payment pills
     document.getElementById('payment-pills').addEventListener('click', (e) => {
       const pill = e.target.closest('[data-method]');
       if (!pill) return;
@@ -759,7 +1288,6 @@
       });
     });
 
-    // Checkout
     document.getElementById('checkout-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const customerName = document.getElementById('customer-name-input').value.trim();
@@ -780,7 +1308,6 @@
       }
     });
 
-    // Save List modal
     const openSaveModal = () => {
       if (!state.app || state.app.cart.length === 0) {
         showToast('Add items to your cart first before saving a list.', 'error');
@@ -818,7 +1345,6 @@
       }
     });
 
-    // Bundles grid actions
     document.getElementById('bundles-grid').addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-action]');
       if (!btn) return;
@@ -847,7 +1373,6 @@
       }
     });
 
-    // Orders history actions
     document.getElementById('orders-list').addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-action]');
       if (!btn) return;
@@ -857,6 +1382,9 @@
         if (order) {
           openReceiptModal(order, `Viewing archived receipt ${order.receiptNo}`);
         }
+      } else if (btn.dataset.action === 'download-txt') {
+        const order = state.app.orders.find((o) => o.receiptNo === receiptNo);
+        if (order) downloadTextReceipt(order);
       } else if (btn.dataset.action === 'reorder') {
         try {
           const data = await api(`/api/orders/${encodeURIComponent(receiptNo)}/reorder`, { method: 'POST' });
@@ -869,7 +1397,6 @@
       }
     });
 
-    // Catalog manager form & table
     document.getElementById('product-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const editId = document.getElementById('edit-product-id').value;
@@ -921,18 +1448,8 @@
       }
     });
 
-    document.getElementById('reset-catalog-btn').addEventListener('click', async () => {
-      try {
-        const data = await api('/api/products/reset', { method: 'POST' });
-        setAppState(data.state);
-        resetProductForm();
-        showToast('Catalog restored to the default 16 grocery items.', 'success');
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
-    });
+    document.getElementById('reset-catalog-btn').addEventListener('click', resetDefaultCatalog);
 
-    // Receipt modal events
     document.querySelector('.receipt-view-switch').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-receipt-view]');
       if (!btn) return;
@@ -967,10 +1484,20 @@
   async function init() {
     bindEvents();
     try {
+      if (window.location.protocol === 'file:') {
+        throw new Error('Opened directly as file');
+      }
       const initial = await api('/api/state');
+      if (!initial || !Array.isArray(initial.products) || initial.products.length === 0) {
+        const reset = await api('/api/products/reset', { method: 'POST' });
+        setAppState(reset.state);
+        return;
+      }
       setAppState(initial);
-    } catch (err) {
-      showToast(`Failed to load store data: ${err.message}`, 'error');
+    } catch {
+      state.standaloneMode = true;
+      const fallback = localStore.handle('/api/state', { method: 'GET' });
+      setAppState(fallback);
     }
   }
 
