@@ -1,0 +1,26 @@
+# Compiled binaries and object files
+*.exe
+*.out
+*.o
+*.obj
+*.dll
+grocery_assistant
+member1_grocery
+member2_cart
+member3_billing
+member4_receipt
+
+# Microsoft Word temporary lock files
+~$*.docx
+~$*.doc
+
+# IDE and editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS generated files
+.DS_Store
+Thumbs.db
+desktop.ini
