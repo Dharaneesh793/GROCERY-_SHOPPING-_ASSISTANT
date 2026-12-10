@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Grocery Shopping Assistant — A-to-Z Store &amp; Billing (No Login)</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar no-print">
+      <div class="topbar-inner">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">🛒</div>
+          <div>
+            <h1>Grocery Shopping Assistant</h1>
+            <p class="brand-sub">Fresh Groceries · Smart Slab Discounts · Instant Official Cash Receipt</p>
+          </div>
+        </div>
+        <div class="topbar-badges">
+          <span class="badge badge-open">No Login Required</span>
+          <span class="badge badge-offer">5% Off Rs. 500+</span>
+          <span class="badge badge-offer-strong">10% Off Rs. 1000+</span>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Primary sections">
+        <button class="nav-tab active" data-tab="shop" type="button">
+          <span>Shop &amp; Cart</span>
+          <span class="pill-count" id="nav-cart-count">0</span>
+        </button>
+        <button class="nav-tab" data-tab="bundles" type="button">
+          <span>Quick Lists &amp; Bundles</span>
+          <span class="pill-count" id="nav-lists-count">3</span>
+        </button>
+        <button class="nav-tab" data-tab="history" type="button">
+          <span>Receipts &amp; History</span>
+          <span class="pill-count" id="nav-orders-count">0</span>
+        </button>
+        <button class="nav-tab" data-tab="catalog" type="button">
+          <span>Catalog Manager</span>
+          <span class="pill-count" id="nav-catalog-count">16</span>
+        </button>
+      </nav>
+    </header>
+
+    <main class="main-content no-print">
+      <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+      <!-- TAB 1: SHOP & CART -->
+      <section id="tab-shop" class="tab-panel active">
+        <div class="shop-layout">
+          <!-- Left: Catalog -->
+          <div class="catalog-column">
+            <div class="panel toolbar-panel">
+              <div class="search-sort-row">
+                <div class="search-wrap">
+                  <span class="search-icon" aria-hidden="true">🔍</span>
+                  <input
+                    id="search-input"
+                    type="search"
+                    placeholder="Search by Product Name or ID (e.g. 101, Basmati, Milk)..."
+                    aria-label="Search products by name or ID"
+                  />
+                </div>
+                <select id="sort-select" aria-label="Sort products">
+                  <option value="az">Sort: Name (A–Z)</option>
+                  <option value="za">Sort: Name (Z–A)</option>
+                  <option value="id">Sort: Product ID</option>
+                  <option value="price-asc">Price: Low to High</option>
+                  <option value="price-desc">Price: High to Low</option>
+                </select>
+              </div>
+
+              <div class="filter-row">
+                <div id="category-pills" class="pill-group" aria-label="Filter by category"></div>
+              </div>
+
+              <div class="az-bar-wrap">
+                <span class="az-label">A–Z Index:</span>
+                <div id="az-pills" class="az-pills" aria-label="Filter alphabetically A to Z"></div>
+              </div>
+            </div>
+
+            <div class="catalog-meta">
+              <span id="catalog-showing-text">Showing 16 products</span>
+              <span class="muted-hint">Qty per item: 1 to 100 · Max 30 distinct items in cart</span>
+            </div>
+
+            <div id="product-grid" class="product-grid"></div>
+          </div>
+
+          <!-- Right: Live Cart & Billing -->
+          <aside class="cart-column">
+            <div class="panel cart-panel">
+              <div class="panel-header">
+                <div>
+                  <h2>Shopping Cart</h2>
+                  <p class="panel-sub" id="next-receipt-label">Next Receipt: GSA-0001</p>
+                </div>
+                <div class="cart-header-actions">
+                  <button id="save-list-btn" class="btn btn-ghost btn-sm" type="button" title="Save current cart as a reusable list">Save List</button>
+                  <button id="clear-cart-btn" class="btn btn-ghost-danger btn-sm" type="button">Clear</button>
+                </div>
+              </div>
+
+              <!-- Smart Discount Progress -->
+              <div class="discount-meter" id="discount-meter">
+                <div class="meter-head">
+                  <span id="discount-tier-badge" class="tier-badge">0% Tier</span>
+                  <span id="discount-tip-text" class="meter-tip">Add items to start earning smart discounts!</span>
+                </div>
+                <div class="meter-track" aria-hidden="true">
+                  <div class="meter-fill" id="meter-fill" style="width: 0%"></div>
+                  <span class="meter-mark mark-500" title="Rs. 500 (5% Off)">500</span>
+                  <span class="meter-mark mark-1000" title="Rs. 1000 (10% Off)">1000</span>
+                </div>
+                <div id="smart-suggestions" class="smart-suggestions"></div>
+              </div>
+
+              <!-- Cart Items -->
+              <div id="cart-items-list" class="cart-items-list"></div>
+
+              <!-- Bill Summary -->
+              <div class="bill-summary" id="bill-summary">
+                <div class="bill-row">
+                  <span>Total Items Purchased</span>
+                  <strong id="bill-total-items">0</strong>
+                </div>
+                <div class="bill-row">
+                  <span>Subtotal</span>
+                  <strong id="bill-subtotal">Rs. 0.00</strong>
+                </div>
+                <div class="bill-row discount-row">
+                  <span>Discount (<span id="bill-discount-pct">0%</span>)</span>
+                  <strong id="bill-discount-amt">- Rs. 0.00</strong>
+                </div>
+                <div class="bill-divider"></div>
+                <div class="bill-row bill-total-row">
+                  <span>FINAL PAYABLE</span>
+                  <strong id="bill-final-total">Rs. 0.00</strong>
+                </div>
+              </div>
+
+              <!-- Zero-Login Checkout Form -->
+              <form id="checkout-form" class="checkout-form">
+                <div class="checkout-fields">
+                  <label class="field">
+                    <span>Customer Name (Optional)</span>
+                    <input id="customer-name-input" type="text" maxlength="50" placeholder="Walk-in Customer" />
+                  </label>
+                  <div class="field">
+                    <span>Payment Method</span>
+                    <div class="payment-pills" id="payment-pills">
+                      <button type="button" class="pay-pill active" data-method="Cash">Cash</button>
+                      <button type="button" class="pay-pill" data-method="UPI">UPI</button>
+                      <button type="button" class="pay-pill" data-method="Card">Card</button>
+                    </div>
+                  </div>
+                </div>
+                <button id="checkout-btn" class="btn btn-primary btn-lg btn-block" type="submit" disabled>
+                  Generate Official Receipt &amp; Checkout
+                </button>
+              </form>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- TAB 2: QUICK LISTS & BUNDLES -->
+      <section id="tab-bundles" class="tab-panel">
+        <div class="section-header">
+          <div>
+            <h2>Quick Lists &amp; Starter Bundles</h2>
+            <p class="panel-sub">Load a curated grocery basket or your own saved lists into the cart with one click.</p>
+          </div>
+          <button id="open-save-list-modal-btn" class="btn btn-primary" type="button">+ Save Current Cart as List</button>
+        </div>
+        <div id="bundles-grid" class="bundles-grid"></div>
+      </section>
+
+      <!-- TAB 3: RECEIPTS & HISTORY -->
+      <section id="tab-history" class="tab-panel">
+        <div class="stats-grid" id="summary-stats"></div>
+        <div class="panel history-panel">
+          <div class="panel-header">
+            <div>
+              <h2>Official Receipt History</h2>
+              <p class="panel-sub">View, print, download (.txt), or reorder any completed checkout.</p>
+            </div>
+          </div>
+          <div id="orders-list" class="orders-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: CATALOG MANAGER -->
+      <section id="tab-catalog" class="tab-panel">
+        <div class="catalog-manager-layout">
+          <div class="panel add-product-panel">
+            <div class="panel-header">
+              <div>
+                <h2 id="product-form-title">Add New Grocery Item</h2>
+                <p class="panel-sub">Expand your store catalog without restarting or logging in.</p>
+              </div>
+            </div>
+            <form id="product-form" class="product-form">
+              <input type="hidden" id="edit-product-id" value="" />
+              <label class="field">
+                <span>Product Name</span>
+                <input id="prod-name" type="text" required maxlength="40" placeholder="e.g. Organic Honey" />
+              </label>
+              <div class="field-grid-2">
+                <label class="field">
+                  <span>Unit</span>
+                  <input id="prod-unit" type="text" required maxlength="20" placeholder="e.g. 500 g" />
+                </label>
+                <label class="field">
+                  <span>Price (Rs.)</span>
+                  <input id="prod-price" type="number" step="0.01" min="0.5" max="100000" required placeholder="195.00" />
+                </label>
+              </div>
+              <div class="field-grid-2">
+                <label class="field">
+                  <span>Category</span>
+                  <select id="prod-category">
+                    <option value="Grains &amp; Pulses">Grains &amp; Pulses</option>
+                    <option value="Oils &amp; Essentials">Oils &amp; Essentials</option>
+                    <option value="Dairy &amp; Bakery">Dairy &amp; Bakery</option>
+                    <option value="Beverages">Beverages</option>
+                    <option value="Fresh Produce">Fresh Produce</option>
+                    <option value="Personal Care">Personal Care</option>
+                    <option value="General">General</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Custom ID (Optional)</span>
+                  <input id="prod-id" type="number" min="1" placeholder="Auto (e.g. 117)" />
+                </label>
+              </div>
+              <label class="checkbox-field">
+                <input id="prod-instock" type="checkbox" checked />
+                <span>In Stock &amp; Available for Purchase</span>
+              </label>
+              <div class="form-actions">
+                <button id="prod-submit-btn" class="btn btn-primary" type="submit">Add Product</button>
+                <button id="prod-cancel-edit-btn" class="btn btn-ghost hidden" type="button">Cancel Edit</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="panel catalog-table-panel">
+            <div class="panel-header">
+              <div>
+                <h2>Store Inventory (<span id="inventory-count">16</span> items)</h2>
+                <p class="panel-sub">Includes all 16 original C-project items (#101–#116) plus any custom additions.</p>
+              </div>
+              <button id="reset-catalog-btn" class="btn btn-ghost-danger btn-sm" type="button">Reset Default 16 Items</button>
+            </div>
+            <div class="table-scroll">
+              <table class="inventory-table">
+                <thead>
+                  <tr>
+                    <th>ID</th>
+                    <th>Product Name</th>
+                    <th>Category</th>
+                    <th>Unit</th>
+                    <th>Price (Rs.)</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="inventory-tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- RECEIPT MODAL -->
+    <div id="receipt-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="receipt-modal-title">
+      <div class="modal-card receipt-modal-card">
+        <div class="modal-topbar no-print">
+          <div>
+            <h2 id="receipt-modal-title">Official Cash Receipt</h2>
+            <p class="panel-sub" id="receipt-modal-subtitle">Checkout complete! Your cart has been cleared for a new order.</p>
+          </div>
+          <div class="receipt-view-switch">
+            <button type="button" class="view-btn active" data-receipt-view="formatted">Formatted Receipt</button>
+            <button type="button" class="view-btn" data-receipt-view="console">C Console Format</button>
+            <button type="button" class="modal-close-btn" id="close-receipt-modal" aria-label="Close receipt">✕</button>
+          </div>
+        </div>
+
+        <div id="receipt-formatted-view" class="receipt-paper">
+          <div class="receipt-header">
+            <div class="receipt-store-title">GROCERY SHOPPING ASSISTANT</div>
+            <div class="receipt-doc-title">OFFICIAL CASH RECEIPT</div>
+          </div>
+          <div class="receipt-meta" id="receipt-meta"></div>
+          <table class="receipt-table">
+            <thead>
+              <tr>
+                <th>No.</th>
+                <th>Item Name</th>
+                <th>Unit</th>
+                <th class="num">Rate (Rs.)</th>
+                <th class="num">Qty</th>
+                <th class="num">Amount (Rs.)</th>
+              </tr>
+            </thead>
+            <tbody id="receipt-items-tbody"></tbody>
+          </table>
+          <div class="receipt-totals" id="receipt-totals"></div>
+          <div class="receipt-footer">
+            Thank you for shopping with us! Visit again!
+          </div>
+        </div>
+
+        <pre id="receipt-console-view" class="receipt-console hidden"></pre>
+
+        <div class="modal-actions no-print">
+          <button id="print-receipt-btn" class="btn btn-primary" type="button">🖨 Print Receipt</button>
+          <a id="download-receipt-link" class="btn btn-secondary" href="#" download>⬇ Download .txt</a>
+          <button id="copy-receipt-btn" class="btn btn-ghost" type="button">Copy Text</button>
+          <button id="new-order-btn" class="btn btn-ghost" type="button">Start New Order</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- SAVE LIST MODAL -->
+    <div id="save-list-modal" class="modal-backdrop hidden no-print" role="dialog" aria-modal="true" aria-labelledby="save-list-title">
+      <div class="modal-card small-modal">
+        <div class="modal-topbar">
+          <h2 id="save-list-title">Save Cart as Reusable List</h2>
+          <button type="button" class="modal-close-btn" id="close-save-list-modal" aria-label="Close modal">✕</button>
+        </div>
+        <form id="save-list-form" class="product-form">
+          <label class="field">
+            <span>List Name</span>
+            <input id="save-list-name" type="text" required maxlength="50" placeholder="e.g. Weekend Groceries" />
+          </label>
+          <label class="field">
+            <span>Description (Optional)</span>
+            <input id="save-list-desc" type="text" maxlength="100" placeholder="Regular staples and fresh produce" />
+          </label>
+          <div class="form-actions">
+            <button class="btn btn-primary" type="submit">Save List</button>
+            <button id="cancel-save-list-btn" class="btn btn-ghost" type="button">Cancel</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

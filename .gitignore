@@ -20,6 +20,10 @@ member4_receipt
 *.swp
 *.swo
 
+# Node.js runtime data and dependencies
+node_modules/
+data/
+
 # OS generated files
 .DS_Store
 Thumbs.db

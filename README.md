@@ -1,6 +1,35 @@
 # Grocery Shopping Assistant
 
-A beginner-friendly, menu-driven C console application developed as a first-year B.Tech Information Technology mini-project. It simulates an interactive grocery store billing and shopping cart assistant using core C programming concepts such as structures, arrays, loops, conditional statements, switch-case menus, and modular functions.
+A complete **A-to-Z Grocery Shopping Assistant** featuring both:
+1. **Working Full-Stack Web Application (No Login Required)** — built with zero-dependency Node.js (`server.js`, `lib/store.js`, `public/`) with live cart management, A–Z browsing & search, smart slab-discount progress, starter bundles & saved lists, printable/downloadable Official Cash Receipts (`GSA-XXXX`), order history & reorder, and catalog management.
+2. **Modular C Console Application** (`src/`, `individual_modules/`) — first-year B.Tech Information Technology mini-project using structures, arrays, loops, switch-case menus, and modular functions.
+
+---
+
+## Quick Start — Working Web Application (No Login)
+
+Requires **Node.js** (no `npm install` needed):
+
+```bash
+node server.js
+```
+
+Open `http://127.0.0.1:3000` in your browser to use the full A-to-Z application immediately without any login screen.
+
+### Run Automated Tests
+
+```bash
+node --test tests/store.test.js
+```
+
+### Web Application Capabilities (A to Z)
+- **Zero-Login Express Access**: Opens straight into the store and billing workspace.
+- **A–Z Catalog Browsing & Search**: Search by Product ID (`101`–`116`) or Name, filter by Category or **A–Z Index**, and sort alphabetically, by ID, or by price.
+- **Smart Cart & Slab Discount Assistant**: Enforces `1–100` quantity validation and up to `30` distinct items, with live `0%` / `5%` (`Rs. 500+`) / `10%` (`Rs. 1000+`) progress and one-click smart item suggestions.
+- **Official Cash Receipt (`GSA-XXXX`)**: Printable formatted receipt, **C Console Format** view, `.txt` download, and clipboard copy.
+- **Quick Lists & Starter Bundles**: One-click starter baskets plus saving and reloading custom grocery lists.
+- **Receipts & History**: Sales summary metrics, past receipt lookup, and one-click Reorder.
+- **Catalog Manager**: Add, edit, toggle stock, delete items, or reset back to the default 16 grocery items.
 
 ---
 
@@ -143,6 +172,16 @@ Checkout complete! Your cart is now cleared for a new order.
 
 ```text
 Grocery-Shopping-Assistant/
+├── server.js
+├── package.json
+├── lib/
+│   └── store.js
+├── public/
+│   ├── index.html
+│   ├── styles.css
+│   └── app.js
+├── tests/
+│   └── store.test.js
 ├── src/
 │   ├── main.c
 │   ├── grocery.c
